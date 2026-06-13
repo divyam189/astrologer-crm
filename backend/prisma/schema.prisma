@@ -1,0 +1,559 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  ADMIN
+  ASTROLOGER
+  RECEPTIONIST
+}
+
+enum Gender {
+  MALE
+  FEMALE
+  OTHER
+}
+
+enum MaritalStatus {
+  SINGLE
+  MARRIED
+  DIVORCED
+  WIDOWED
+}
+
+enum AppointmentStatus {
+  SCHEDULED
+  COMPLETED
+  CANCELLED
+  RESCHEDULED
+}
+
+enum ConsultationType {
+  HOROSCOPE
+  KUNDLI
+  MATCHMAKING
+  CAREER
+  HEALTH
+  FINANCE
+  GENERAL
+}
+
+enum NotificationType {
+  APPOINTMENT_REMINDER
+  FOLLOW_UP_REMINDER
+  SYSTEM
+  WHATSAPP
+  EMAIL
+}
+
+enum LeadStatus {
+  NEW
+  CONTACTED
+  QUALIFIED
+  CONVERTED
+  LOST
+}
+
+enum LeadSource {
+  INSTAGRAM
+  REFERRAL
+  WALK_IN
+  WEBSITE
+  WHATSAPP
+  OTHER
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  PARTIAL
+  REFUNDED
+}
+
+enum PaymentMethod {
+  CASH
+  UPI
+  CARD
+  RAZORPAY
+  BANK_TRANSFER
+}
+
+enum RemedyStatus {
+  ACTIVE
+  COMPLETED
+  SKIPPED
+}
+
+enum MuhuratType {
+  MARRIAGE
+  BUSINESS
+  PROPERTY
+  TRAVEL
+  GENERAL
+}
+
+model Branch {
+  id        String   @id @default(uuid())
+  name      String
+  address   String?
+  phone     String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  users User[]
+
+  @@map("branches")
+}
+
+model User {
+  id                String    @id @default(uuid())
+  email             String    @unique
+  password          String
+  fullName          String
+  phone             String?
+  role              Role      @default(ASTROLOGER)
+  branchId          String?
+  isActive          Boolean   @default(true)
+  theme             String    @default("dark")
+  language          String    @default("en")
+  twoFactorEnabled  Boolean   @default(false)
+  twoFactorSecret   String?
+  resetToken        String?
+  resetExpires      DateTime?
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  branch            Branch?              @relation(fields: [branchId], references: [id])
+  appointments      Appointment[]        @relation("AstrologerAppointments")
+  consultations     Consultation[]
+  notifications     Notification[]
+  availability      AstrologerAvailability[]
+  blockedDates      BlockedDate[]
+  activityLogs      ActivityLog[]
+  assignedLeads     Lead[]               @relation("AssignedLeads")
+
+  @@index([email])
+  @@index([role])
+  @@map("users")
+}
+
+model Client {
+  id            String        @id @default(uuid())
+  fullName      String
+  phone         String
+  email         String?
+  dateOfBirth   DateTime?
+  timeOfBirth   String?
+  placeOfBirth  String?
+  gender        Gender?
+  maritalStatus MaritalStatus?
+  occupation    String?
+  notes         String?
+  referralCode  String?       @unique
+  referredById  String?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  referredBy        Client?           @relation("Referrals", fields: [referredById], references: [id])
+  referrals         Client[]          @relation("Referrals")
+  appointments      Appointment[]
+  consultations     Consultation[]
+  payments          Payment[]
+  clientPackages    ClientPackage[]
+  kundli            Kundli?
+  dashaPeriods      DashaPeriod[]
+  remedyTrackers    RemedyTracker[]
+  gemstoneSales     GemstoneSale[]
+  matchmakingAs1    Matchmaking[]     @relation("Client1")
+  matchmakingAs2    Matchmaking[]     @relation("Client2")
+  documents         Document[]
+  whatsappLogs      WhatsAppLog[]
+  emailLogs         EmailLog[]
+  portalAccount     ClientPortalUser?
+  convertedFromLead Lead?
+
+  @@index([fullName])
+  @@index([phone])
+  @@index([email])
+  @@index([referralCode])
+  @@map("clients")
+}
+
+model ClientPortalUser {
+  id        String   @id @default(uuid())
+  clientId  String   @unique
+  email     String   @unique
+  password  String
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@map("client_portal_users")
+}
+
+model Lead {
+  id           String     @id @default(uuid())
+  fullName     String
+  phone        String
+  email        String?
+  source       LeadSource @default(OTHER)
+  status       LeadStatus @default(NEW)
+  notes        String?
+  assignedToId String?
+  clientId     String?    @unique
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @updatedAt
+
+  assignedTo User?   @relation("AssignedLeads", fields: [assignedToId], references: [id])
+  client     Client? @relation(fields: [clientId], references: [id])
+
+  @@index([status])
+  @@index([source])
+  @@map("leads")
+}
+
+model ServicePackage {
+  id          String           @id @default(uuid())
+  name        String
+  description String?
+  sessions    Int              @default(1)
+  price       Float
+  type        ConsultationType @default(GENERAL)
+  isActive    Boolean          @default(true)
+  createdAt   DateTime         @default(now())
+  updatedAt   DateTime         @updatedAt
+
+  clientPackages ClientPackage[]
+
+  @@map("service_packages")
+}
+
+model ClientPackage {
+  id             String   @id @default(uuid())
+  clientId       String
+  packageId      String
+  sessionsTotal  Int
+  sessionsUsed   Int      @default(0)
+  amountPaid     Float    @default(0)
+  expiresAt      DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  client  Client         @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  package ServicePackage @relation(fields: [packageId], references: [id])
+
+  @@index([clientId])
+  @@map("client_packages")
+}
+
+model Payment {
+  id            String        @id @default(uuid())
+  clientId      String
+  appointmentId String?
+  invoiceNumber String        @unique
+  amount        Float
+  paidAmount    Float         @default(0)
+  status        PaymentStatus @default(PENDING)
+  method        PaymentMethod @default(CASH)
+  notes         String?
+  dueDate       DateTime?
+  paidAt        DateTime?
+  createdAt     DateTime      @default(now())
+  updatedAt     DateTime      @updatedAt
+
+  client      Client       @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  appointment Appointment? @relation(fields: [appointmentId], references: [id])
+
+  @@index([clientId])
+  @@index([status])
+  @@map("payments")
+}
+
+model Appointment {
+  id               String            @id @default(uuid())
+  clientId         String
+  astrologerId     String
+  date             DateTime
+  time             String
+  consultationType ConsultationType  @default(GENERAL)
+  status           AppointmentStatus @default(SCHEDULED)
+  notes            String?
+  fee              Float             @default(0)
+  createdAt        DateTime          @default(now())
+  updatedAt        DateTime          @updatedAt
+
+  client       Client        @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  astrologer   User          @relation("AstrologerAppointments", fields: [astrologerId], references: [id])
+  consultation Consultation?
+  payments     Payment[]
+
+  @@index([clientId])
+  @@index([astrologerId])
+  @@index([date])
+  @@index([status])
+  @@map("appointments")
+}
+
+model Consultation {
+  id                   String   @id @default(uuid())
+  clientId             String
+  astrologerId         String
+  appointmentId        String?  @unique
+  consultationNotes    String?
+  problemsDiscussed    String?
+  remediesSuggested    String?
+  gemstonesRecommended String?
+  followUpDate         DateTime?
+  aiSummary            String?
+  rating               Int?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+
+  client         Client          @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  astrologer     User            @relation(fields: [astrologerId], references: [id])
+  appointment    Appointment?    @relation(fields: [appointmentId], references: [id])
+  remedyTrackers RemedyTracker[]
+
+  @@index([clientId])
+  @@index([astrologerId])
+  @@index([followUpDate])
+  @@map("consultations")
+}
+
+model Kundli {
+  id          String   @id @default(uuid())
+  clientId    String   @unique
+  lagna       String?
+  moonSign    String?
+  sunSign     String?
+  nakshatra   String?
+  charan      Int?
+  dashaLord   String?
+  antardasha  String?
+  chartNotes  String?
+  chartData   Json?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@map("kundlis")
+}
+
+model DashaPeriod {
+  id        String   @id @default(uuid())
+  clientId  String
+  planet    String
+  type      String   @default("MAHA")
+  startDate DateTime
+  endDate   DateTime
+  notes     String?
+  createdAt DateTime @default(now())
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([clientId])
+  @@map("dasha_periods")
+}
+
+model Matchmaking {
+  id         String   @id @default(uuid())
+  client1Id  String
+  client2Id  String
+  gunaScore  Int      @default(0)
+  maxScore   Int      @default(36)
+  report     String?
+  isCompatible Boolean @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  client1 Client @relation("Client1", fields: [client1Id], references: [id])
+  client2 Client @relation("Client2", fields: [client2Id], references: [id])
+
+  @@index([client1Id])
+  @@index([client2Id])
+  @@map("matchmaking")
+}
+
+model Muhurat {
+  id          String      @id @default(uuid())
+  title       String
+  date        DateTime
+  endDate     DateTime?
+  type        MuhuratType @default(GENERAL)
+  description String?
+  isAuspicious Boolean    @default(true)
+  createdAt   DateTime    @default(now())
+
+  @@index([date])
+  @@map("muhurats")
+}
+
+model Gemstone {
+  id        String   @id @default(uuid())
+  name      String
+  hindiName String?
+  planet    String?
+  weight    String?
+  price     Float
+  stock     Int      @default(0)
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  sales GemstoneSale[]
+
+  @@map("gemstones")
+}
+
+model GemstoneSale {
+  id          String   @id @default(uuid())
+  gemstoneId  String
+  clientId    String
+  quantity    Int      @default(1)
+  price       Float
+  soldAt      DateTime @default(now())
+
+  gemstone Gemstone @relation(fields: [gemstoneId], references: [id])
+  client   Client   @relation(fields: [clientId], references: [id])
+
+  @@index([clientId])
+  @@map("gemstone_sales")
+}
+
+model RemedyTracker {
+  id              String       @id @default(uuid())
+  clientId        String
+  consultationId  String?
+  title           String
+  description     String?
+  status          RemedyStatus @default(ACTIVE)
+  dueDate         DateTime?
+  completedAt     DateTime?
+  progress        Int          @default(0)
+  createdAt       DateTime     @default(now())
+  updatedAt       DateTime     @updatedAt
+
+  client       Client        @relation(fields: [clientId], references: [id], onDelete: Cascade)
+  consultation Consultation? @relation(fields: [consultationId], references: [id])
+
+  @@index([clientId])
+  @@index([status])
+  @@map("remedy_trackers")
+}
+
+model AstrologerAvailability {
+  id        String  @id @default(uuid())
+  userId    String
+  dayOfWeek Int
+  startTime String
+  endTime   String
+  isActive  Boolean @default(true)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("astrologer_availability")
+}
+
+model BlockedDate {
+  id     String   @id @default(uuid())
+  userId String
+  date   DateTime
+  reason String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("blocked_dates")
+}
+
+model Document {
+  id        String   @id @default(uuid())
+  clientId  String
+  fileName  String
+  filePath  String
+  fileType  String?
+  fileSize  Int?
+  createdAt DateTime @default(now())
+
+  client Client @relation(fields: [clientId], references: [id], onDelete: Cascade)
+
+  @@index([clientId])
+  @@map("documents")
+}
+
+model WhatsAppLog {
+  id        String   @id @default(uuid())
+  clientId  String?
+  phone     String
+  message   String
+  status    String   @default("pending")
+  sentAt    DateTime?
+  createdAt DateTime @default(now())
+
+  client Client? @relation(fields: [clientId], references: [id])
+
+  @@index([clientId])
+  @@map("whatsapp_logs")
+}
+
+model EmailLog {
+  id        String   @id @default(uuid())
+  clientId  String?
+  email     String
+  subject   String
+  body      String
+  status    String   @default("pending")
+  sentAt    DateTime?
+  createdAt DateTime @default(now())
+
+  client Client? @relation(fields: [clientId], references: [id])
+
+  @@index([clientId])
+  @@map("email_logs")
+}
+
+model ActivityLog {
+  id        String   @id @default(uuid())
+  userId    String
+  action    String
+  entity    String
+  entityId  String?
+  details   String?
+  createdAt DateTime @default(now())
+
+  user User @relation(fields: [userId], references: [id])
+
+  @@index([userId])
+  @@index([entity])
+  @@index([createdAt])
+  @@map("activity_logs")
+}
+
+model Notification {
+  id        String           @id @default(uuid())
+  userId    String
+  title     String
+  message   String
+  type      NotificationType @default(SYSTEM)
+  isRead    Boolean          @default(false)
+  link      String?
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([isRead])
+  @@index([createdAt])
+  @@map("notifications")
+}
